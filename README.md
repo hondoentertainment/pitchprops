@@ -1,24 +1,24 @@
 # PitchProps ⚽ — Proprietary Soccer Prop Bets
 
-A play-money soccer **prop betting** platform with live odds, single & parlay bet slips, and a rich, "fun & unique" performance-tracking layer (ROI, win streaks, profit curve, achievements, and a daily leaderboard).
+A play-money soccer **prop betting** platform with real fixtures, odds and results, single & parlay bet slips, and a rich, "fun & unique" performance-tracking layer (ROI, win streaks, profit curve, achievements, and a daily leaderboard).
 
 > Entertainment only. **No real money** is wagered or paid out. The in-app currency is "PC" (PitchCoins).
 
 ## Features
 
-- **Markets & props** — Match Result (1X2), Total Goals, Both Teams To Score, Anytime Goalscorer, Player Shots On Target, Corners, and Bookings.
+- **Markets & props** — Match Result, Double Chance, Draw No Bet, Handicap, Total Goals, Both Teams To Score, Correct Score, Winning Margin, Corners and Cards. Create your own props too.
 - **Bet slip** — Add selections from anywhere, build singles or parlays (auto-combines odds), set a stake, and rate your **confidence** (1–5 ★).
-- **Auto-settlement** — Bets settle automatically after their (simulated) match window, weighted by each leg's implied probability. This drives the tracking loop without needing a live results feed.
+- **Real settlement** — Bets settle on the real final score, corners and cards. A bet stays open until its result is in, and is refunded if none arrives within two weeks.
 - **Performance dashboard** (`/bets`) — Balance, lifetime profit, ROI, win rate, current/best streak, biggest win, average odds, open exposure, an SVG **profit curve**, and **achievements**.
-- **Leaderboard** (`/leaderboard`) — You vs. a roster of "house regular" bots; ranked by profit and refreshed daily.
-- **Pluggable data** — Live odds via [The Odds API](https://the-odds-api.com), behind an adapter, with a realistic **mock fallback** so the app runs with zero configuration.
+- **Leaderboard** (`/leaderboard`) — You vs. ten computer players with made-up daily results.
+- **No setup** — Real matches load with no key. Demo matches fill in when none are listed, and are labelled as demo.
 
 ## Tech stack
 
 - **Next.js 16** (App Router, Turbopack) + **React 19** + **TypeScript**
 - **Tailwind CSS** for styling
 - **Zustand** (with `persist`) for the play-money store (balance, slip, bets) — saved to `localStorage`
-- Server-side **API proxy** (`/api/matches`) keeps your odds API key secret
+- Server-side **API proxy** (`/api/matches`, `/api/scores`) fetches the data and keeps any API key secret
 
 ## Getting started
 
@@ -28,20 +28,15 @@ npm run dev
 # open http://localhost:3000
 ```
 
-The app works immediately with realistic **demo data**. To pull live fixtures and odds:
+## Where the matches come from
 
-1. Copy `.env.example` to `.env.local`.
-2. Add your key:
+The app tries these in order:
 
-```bash
-ODDS_API_KEY=your_key_here
-ODDS_LEAGUES=soccer_epl,soccer_uefa_champs_league,soccer_spain_la_liga
-ODDS_REGION=eu
-```
+1. **[The Odds API](https://the-odds-api.com)**, only if you set `ODDS_API_KEY` (see `.env.example`). It covers more days ahead. Player props are not offered, because its scores have no player stats to settle them with.
+2. **[football-data.co.uk](https://www.football-data.co.uk)**, with no key. Eleven European leagues. Fixtures with average bookmaker odds are added on Tuesdays and Fridays for the next few days, and results follow within a few days of each round.
+3. **Demo matches** with made-up results, including player props. Set `ODDS_PROVIDER=mock` to always use them.
 
-3. Restart the dev server. The home page badge will switch from **Demo odds** to **Live odds**.
-
-> Player props (scorers, shots on target) require a plan/region on The Odds API that exposes those markets. If they're unavailable, core markets still load and props are simply omitted for that match.
+football-data.co.uk gives odds for the match result, over/under 2.5 goals and the handicap. The app prices the other goal markets from those with a Poisson model (`src/lib/poisson.ts`), and corners and cards from the league's average this season, less a 6% house margin.
 
 ## Scripts
 
@@ -74,7 +69,9 @@ src/
     leaderboard/page.tsx   # user vs. bots
   components/               # NavBar, BetSlip, OddsButton, MatchCard, ProfitChart, ...
   lib/
-    providers/             # theoddsapi.ts, mock.ts, index.ts (adapter)
+    providers/             # footballdata.ts, theoddsapi.ts, mock.ts, index.ts (adapter)
+    poisson.ts             # prices for markets without bookmaker odds
+    settle.ts              # settles a bet from results
     store.ts               # Zustand play-money store + settlement
     stats.ts               # ROI, streaks, profit curve, achievements
     leaderboard.ts         # simulated bettors

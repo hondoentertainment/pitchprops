@@ -2,7 +2,9 @@ import type { Market, MarketCategory, Match, MatchScore, Selection } from "@/lib
 import { groupForCategory } from "@/lib/types";
 
 // Integration with https://the-odds-api.com (v4).
-// Best-effort: pulls core markets in bulk, then enriches with player props per event.
+// Best-effort: pulls core markets in bulk, then adds the per-event markets that a final
+// score can settle. Player props are left out: the scores endpoint has no player stats,
+// so a bet on one could never be settled on what really happened.
 // Any failure for a league/event is swallowed so the app stays functional.
 
 const BASE = "https://api.the-odds-api.com/v4";
@@ -11,7 +13,6 @@ interface OAOutcome {
   name: string;
   price: number;
   point?: number;
-  description?: string; // player name for player props
 }
 interface OAMarket {
   key: string;
@@ -97,14 +98,15 @@ function mapCoreMarkets(ev: OAEvent): Market[] {
   }
 
   const spreads = findMarket(bm, "spreads");
-  if (spreads && spreads.outcomes.length) {
+  // Quarter lines split the stake in two, which a leg here can't do.
+  if (spreads?.outcomes.length && spreads.outcomes.every((o) => Number.isInteger((o.point ?? 0) * 2))) {
     markets.push(
       mkt(
         "handicap",
         "Match Handicap",
         "handicap",
-        spreads.outcomes.map((o, i) => ({
-          id: `hcap_${i}`,
+        spreads.outcomes.map((o) => ({
+          id: `hcap_${o.name === ev.home_team ? "home" : "away"}_${o.point ?? 0}`,
           label: o.name,
           sublabel: o.point != null ? (o.point > 0 ? `+${o.point}` : String(o.point)) : undefined,
           price: o.price,
@@ -133,6 +135,12 @@ function mapCoreMarkets(ev: OAEvent): Market[] {
   return markets;
 }
 
+function doubleChanceId(name: string, ev: OAEvent): string {
+  const home = name.includes(ev.home_team) || /\bhome\b/i.test(name);
+  const away = name.includes(ev.away_team) || /\baway\b/i.test(name);
+  return home && away ? "12" : home ? "1x" : "x2";
+}
+
 /** Markets available via the additional/per-event endpoint that are not player props. */
 function mapAdditionalMarkets(ev: OAEvent): Market[] {
   const bm = pickBookmaker(ev);
@@ -157,7 +165,7 @@ function mapAdditionalMarkets(ev: OAEvent): Market[] {
         "double_chance",
         "Double Chance",
         "match",
-        dc.outcomes.map((o, i) => ({ id: `dc_${i}`, label: o.name, price: o.price }))
+        dc.outcomes.map((o) => ({ id: doubleChanceId(o.name, ev), label: o.name, price: o.price }))
       )
     );
   }
@@ -169,51 +177,7 @@ function mapAdditionalMarkets(ev: OAEvent): Market[] {
         "dnb",
         "Draw No Bet",
         "match",
-        dnb.outcomes.map((o, i) => ({ id: `dnb_${i}`, label: o.name, price: o.price }))
-      )
-    );
-  }
-
-  return markets;
-}
-
-interface PlayerMarketDef {
-  key: string;
-  id: string;
-  title: string;
-  category: MarketCategory;
-  sublabel: (o: OAOutcome) => string;
-}
-
-const PLAYER_MARKETS: PlayerMarketDef[] = [
-  { key: "player_goal_scorer_anytime", id: "anytime_scorer", title: "Anytime Goalscorer", category: "player_goals", sublabel: () => "Anytime" },
-  { key: "player_first_goal_scorer", id: "first_scorer", title: "First Goalscorer", category: "player_goals", sublabel: () => "1st goal" },
-  { key: "player_last_goal_scorer", id: "last_scorer", title: "Last Goalscorer", category: "player_goals", sublabel: () => "Last goal" },
-  { key: "player_to_score_2_or_more", id: "to_score_2", title: "To Score 2+ Goals", category: "player_goals", sublabel: () => "Brace" },
-  { key: "player_shots_on_target", id: "player_sot", title: "Player Shots On Target", category: "player_shots", sublabel: (o) => (o.point != null ? `${o.point}+ SOT` : "SOT") },
-  { key: "player_shots", id: "player_shots", title: "Player Total Shots", category: "player_shots", sublabel: (o) => (o.point != null ? `${o.point}+ shots` : "Shots") },
-  { key: "player_assists", id: "player_assists", title: "Anytime Assist", category: "player_assists", sublabel: () => "Assist" },
-  { key: "player_to_receive_card", id: "player_cards", title: "Player To Be Carded", category: "player_cards", sublabel: () => "Booked" },
-];
-
-function mapPlayerProps(ev: OAEvent): Market[] {
-  const bm = pickBookmaker(ev);
-  const markets: Market[] = [];
-
-  for (const def of PLAYER_MARKETS) {
-    const m = findMarket(bm, def.key);
-    if (!m || !m.outcomes.length) continue;
-    markets.push(
-      mkt(
-        def.id,
-        def.title,
-        def.category,
-        m.outcomes.slice(0, 14).map((o, i) => ({
-          id: `${def.id}_${i}`,
-          label: o.description ?? o.name,
-          sublabel: def.sublabel(o),
-          price: o.price,
-        }))
+        dnb.outcomes.map((o) => ({ id: o.name === ev.home_team ? "dnb_home" : "dnb_away", label: o.name, price: o.price }))
       )
     );
   }
@@ -245,14 +209,6 @@ export async function getLiveMatches(opts: {
     "btts",
     "double_chance",
     "draw_no_bet",
-    "player_goal_scorer_anytime",
-    "player_first_goal_scorer",
-    "player_last_goal_scorer",
-    "player_to_score_2_or_more",
-    "player_shots_on_target",
-    "player_shots",
-    "player_assists",
-    "player_to_receive_card",
   ].join(",");
 
   for (const league of leagues) {
@@ -265,14 +221,13 @@ export async function getLiveMatches(opts: {
     for (const ev of data.slice(0, 8)) {
       const markets = mapCoreMarkets(ev);
 
-      // Best-effort additional + player markets (per-event; ok if it fails).
+      // Best-effort additional markets (per-event; ok if it fails).
       const propUrl =
         `${BASE}/sports/${league}/events/${ev.id}/odds/?apiKey=${apiKey}` +
         `&regions=${region}&markets=${ADDITIONAL_MARKETS}&oddsFormat=decimal`;
       const propData = (await safeJson(propUrl)) as OAEvent | null;
       if (propData) {
         markets.push(...mapAdditionalMarkets(propData));
-        markets.push(...mapPlayerProps(propData));
       }
 
       if (!markets.length) continue;

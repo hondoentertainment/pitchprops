@@ -1,10 +1,13 @@
 import type { Match, MatchScore } from "@/lib/types";
+import { getFootballDataMatches, getFootballDataScores } from "./footballdata";
 import { getMockMatches, getMockScores } from "./mock";
 import { getLiveMatches, getLiveScores } from "./theoddsapi";
 
 export interface MatchesResult {
   matches: Match[];
   source: "live" | "mock";
+  /** Where live fixtures and odds came from, for the credit line. */
+  credit?: { name: string; url: string };
   note?: string;
 }
 
@@ -13,6 +16,9 @@ export interface ScoresResult {
   source: "live" | "mock";
 }
 
+const FOOTBALL_DATA = { name: "football-data.co.uk", url: "https://www.football-data.co.uk" };
+const THE_ODDS_API = { name: "The Odds API", url: "https://the-odds-api.com" };
+
 function resolveLeagues(): string[] {
   return (process.env.ODDS_LEAGUES || "soccer_epl,soccer_uefa_champs_league")
     .split(",")
@@ -20,64 +26,49 @@ function resolveLeagues(): string[] {
     .filter(Boolean);
 }
 
+/** ODDS_PROVIDER=mock turns every live source off. */
+const demoOnly = () => process.env.ODDS_PROVIDER?.toLowerCase() === "mock";
+const oddsApiKey = () => process.env.ODDS_API_KEY?.trim();
+
 /**
- * Resolve matches from the configured provider. Falls back to mock data when
- * no key is set or the live provider returns nothing, so the app always works.
+ * Upcoming matches: The Odds API when a key is set, then football-data.co.uk, then demo
+ * matches, so there is always something to bet on.
  */
 export async function fetchMatches(): Promise<MatchesResult> {
-  const provider = (process.env.ODDS_PROVIDER || "theoddsapi").toLowerCase();
-  const apiKey = process.env.ODDS_API_KEY?.trim();
+  if (demoOnly()) return { matches: getMockMatches(), source: "mock", note: "Showing demo matches." };
 
-  if (provider !== "mock" && apiKey) {
-    const leagues = (process.env.ODDS_LEAGUES || "soccer_epl,soccer_uefa_champs_league")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+  const apiKey = oddsApiKey();
+  if (apiKey) {
     const region = process.env.ODDS_REGION || "eu";
-
-    try {
-      const matches = await getLiveMatches({ apiKey, leagues, region });
-      if (matches.length) {
-        return { matches, source: "live" };
-      }
-      return {
-        matches: getMockMatches(),
-        source: "mock",
-        note: "Live provider returned no upcoming fixtures; showing demo data.",
-      };
-    } catch {
-      return {
-        matches: getMockMatches(),
-        source: "mock",
-        note: "Live provider error; showing demo data.",
-      };
-    }
+    const matches = await getLiveMatches({ apiKey, leagues: resolveLeagues(), region });
+    if (matches.length) return { matches, source: "live", credit: THE_ODDS_API };
   }
+
+  const matches = await getFootballDataMatches();
+  if (matches?.length) return { matches, source: "live", credit: FOOTBALL_DATA };
 
   return {
     matches: getMockMatches(),
     source: "mock",
-    note: apiKey ? undefined : "No ODDS_API_KEY set — showing realistic demo data.",
+    note: matches
+      ? "No real fixtures are listed right now. New ones arrive on Tuesdays and Fridays. Until then these are demo matches with made-up results."
+      : "Real fixtures can't be loaded right now, so these are demo matches with made-up results.",
   };
 }
 
 /**
- * Resolve recent final scores used to grade/settle props. Live scores are
- * returned as-is (an empty list just means nothing has finished yet); only an
- * error falls back to deterministic demo scores.
+ * Final scores for settling bets. Every source is included, because an open bet may come from
+ * a source that isn't the one showing matches today. Demo scores only match demo fixtures.
  */
 export async function fetchScores(): Promise<ScoresResult> {
-  const provider = (process.env.ODDS_PROVIDER || "theoddsapi").toLowerCase();
-  const apiKey = process.env.ODDS_API_KEY?.trim();
+  const demo = getMockScores();
+  if (demoOnly()) return { scores: demo, source: "mock" };
 
-  if (provider !== "mock" && apiKey) {
-    try {
-      const scores = await getLiveScores({ apiKey, leagues: resolveLeagues() });
-      return { scores, source: "live" };
-    } catch {
-      return { scores: getMockScores(), source: "mock" };
-    }
-  }
-
-  return { scores: getMockScores(), source: "mock" };
+  const apiKey = oddsApiKey();
+  const live = await Promise.all([
+    apiKey ? getLiveScores({ apiKey, leagues: resolveLeagues() }) : [],
+    getFootballDataScores(),
+  ]);
+  const scores = live.flat();
+  return { scores: [...scores, ...demo], source: scores.length ? "live" : "mock" };
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { settleBet, type SettleContext } from "@/lib/settle";
+import { NO_RESULT_REFUND_MS, settleBet, type SettleContext } from "@/lib/settle";
 import type { BetLeg, CustomMarketResult, LegStatus, PlacedBet } from "@/lib/types";
 
 const NOW = Date.parse("2025-01-01T12:00:00Z");
@@ -8,7 +8,7 @@ const FUTURE = "2025-01-02T00:00:00Z";
 
 function leg(marketId: string, selectionId: string, price: number): BetLeg & { status: LegStatus } {
   return {
-    matchId: "m1",
+    matchId: "mock_m1",
     matchLabel: "ARS v CHE",
     league: "EPL",
     commenceTime: PAST,
@@ -86,8 +86,8 @@ describe("settleBet — provider legs", () => {
       b,
       ctx({
         simulateLeg: () => "lost",
-        scores: { m1: { matchId: "m1", home: 2, away: 0, completed: true } },
-        teams: { m1: { home: { name: "Arsenal", short: "ARS" }, away: { name: "Chelsea", short: "CHE" } } },
+        scores: { mock_m1: { matchId: "mock_m1", home: 2, away: 0, completed: true } },
+        teams: { mock_m1: { home: { name: "Arsenal", short: "ARS" }, away: { name: "Chelsea", short: "CHE" } } },
       })
     );
     expect(out?.bet.status).toBe("won");
@@ -145,5 +145,38 @@ describe("settleBet — void handling", () => {
     expect(out?.bet.status).toBe("won");
     // only the 2.0 provider leg survives → 100 * 2.0
     expect(out?.realizedReturn).toBe(200);
+  });
+});
+
+describe("settleBet — real matches", () => {
+  const real = (marketId: string, sel: string) => ({ ...leg(marketId, `fd_1::${marketId}::${sel}`, 2), matchId: "fd_1" });
+  const neverSimulate = { simulateLeg: () => { throw new Error("real matches must not be simulated"); } };
+  const score = { matchId: "fd_1", home: 2, away: 1, completed: true, stats: { corners: 11, cards: 4 } };
+
+  it("stays open until the result is in", () => {
+    expect(settleBet(bet({ legs: [real("1x2", "home")] }), ctx(neverSimulate))).toBeNull();
+  });
+
+  it("settles on the real score and stats", () => {
+    const grade = (marketId: string, sel: string) =>
+      settleBet(bet({ legs: [real(marketId, sel)] }), ctx({ ...neverSimulate, scores: { fd_1: score } }))?.bet.status;
+    expect(grade("1x2", "home")).toBe("won");
+    expect(grade("1x2", "draw")).toBe("lost");
+    expect(grade("handicap", "hcap_home_-1.5")).toBe("lost");
+    expect(grade("handicap", "hcap_away_1.5")).toBe("won");
+    expect(grade("handicap", "hcap_home_-1")).toBe("void");
+    expect(grade("corners", "corners_over_10.5")).toBe("won");
+    expect(grade("cards", "cards_over_4.5")).toBe("lost");
+  });
+
+  it("refunds a market the result can't decide", () => {
+    const out = settleBet(bet({ legs: [real("anytime_scorer", "scorer_0")] }), ctx({ ...neverSimulate, scores: { fd_1: score } }));
+    expect(out?.bet.status).toBe("void");
+    expect(out?.realizedReturn).toBe(100);
+  });
+
+  it("refunds a match that never gets a result", () => {
+    const late = NOW + NO_RESULT_REFUND_MS;
+    expect(settleBet(bet({ legs: [real("1x2", "home")] }), ctx({ ...neverSimulate, now: late }))?.bet.status).toBe("void");
   });
 });

@@ -35,7 +35,7 @@ export default function LeaderboardPage() {
       <div>
         <h1 className="text-2xl font-bold">Leaderboard</h1>
         <p className="text-sm text-ink-300">
-          Ranked by lifetime profit. You&apos;re up against the house regulars — board refreshes daily.
+          Ranked by lifetime profit. The other bettors are computer players whose results are made up fresh each day.
         </p>
       </div>
 

@@ -9,7 +9,7 @@ import { computeAchievements, computeStats, profitCurve } from "@/lib/stats";
 import { formatMoney, relativeTime, toAmerican } from "@/lib/format";
 import { ProfitChart } from "@/components/ProfitChart";
 import { ShareBetButton } from "@/components/ShareBetButton";
-import { isCustomMarket, type Market, type Match, type PlacedBet } from "@/lib/types";
+import { isCustomMarket, isDemoMatch, type Market, type Match, type PlacedBet } from "@/lib/types";
 
 type Filter = "all" | "open" | "won" | "lost";
 
@@ -282,6 +282,7 @@ function BetRow({ bet }: { bet: PlacedBet }) {
           <span className="text-xs text-ink-400">
             {bet.type === "parlay" ? `${bet.legs.length}-leg parlay` : "Single"} ·{" "}
             {relativeTime(bet.placedAt)}
+            {bet.legs.some((l) => isDemoMatch(l.matchId)) && " · demo"}
           </span>
           <span className="flex text-xs text-accent-gold">
             {"★".repeat(bet.confidence)}
@@ -318,7 +319,7 @@ function BetRow({ bet }: { bet: PlacedBet }) {
         </span>
         <span className="text-ink-300">
           {bet.status === "open" ? (
-            <>To win <span className="font-semibold text-pitch-300">{formatMoney(bet.potentialReturn)} PC</span></>
+            <>Settles once the match result is in · To win <span className="font-semibold text-pitch-300">{formatMoney(bet.potentialReturn)} PC</span></>
           ) : (
             <span
               className={`font-bold tabular-nums ${net >= 0 ? "text-pitch-300" : "text-accent-loss"}`}

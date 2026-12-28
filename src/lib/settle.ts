@@ -1,12 +1,12 @@
 import type { CustomMarketResult, LegStatus, MatchScore, PlacedBet } from "@/lib/types";
-import { isCustomMarket } from "@/lib/types";
+import { isCustomMarket, isDemoMatch } from "@/lib/types";
 import { combineOdds } from "@/lib/format";
 import { gradeProviderLeg, type TeamNames } from "@/lib/grade-provider";
 
 export interface SettleContext {
   /** Recorded outcomes for custom markets, keyed by market id. */
   results: Record<string, CustomMarketResult>;
-  /** Outcome generator for provider legs when score grading isn't available. */
+  /** Outcome generator for demo legs that the demo score can't decide. Real matches never use it. */
   simulateLeg: (price: number) => LegStatus;
   /** Final scores keyed by match id — when present, provider legs grade from real results. */
   scores?: Record<string, MatchScore>;
@@ -15,6 +15,9 @@ export interface SettleContext {
   /** Current time in ms (defaults to Date.now()). */
   now?: number;
 }
+
+/** Refund a real match with no result this long after it should have finished. */
+export const NO_RESULT_REFUND_MS = 14 * 24 * 60 * 60 * 1000;
 
 export interface SettledOutcome {
   bet: PlacedBet;
@@ -25,22 +28,25 @@ export interface SettledOutcome {
 /**
  * Grade and settle a single bet. Pure: no store / no Date.now side effects
  * beyond the injected `now`. Returns `null` when the bet can't be settled yet:
- * it's not open, its resolve time hasn't passed, or a custom leg is still
- * awaiting a recorded result.
+ * it's not open, its resolve time hasn't passed, or a leg still has no result.
  */
 export function settleBet(bet: PlacedBet, ctx: SettleContext): SettledOutcome | null {
   if (bet.status !== "open") return null;
   const now = ctx.now ?? Date.now();
   if (+new Date(bet.resolveAt) > now) return null;
 
-  function gradeProvider(l: (typeof bet.legs)[0]): LegStatus {
+  /** Returns null while a real match has no result yet. */
+  function gradeProvider(l: (typeof bet.legs)[0]): LegStatus | null {
     const score = ctx.scores?.[l.matchId];
     const teams = ctx.teams?.[l.matchId];
-    if (score?.completed && teams) {
+    if (score?.completed) {
       const graded = gradeProviderLeg(l, score, teams);
       if (graded) return graded;
     }
-    return ctx.simulateLeg(l.price);
+    if (isDemoMatch(l.matchId)) return ctx.simulateLeg(l.price);
+    // The match is over but the feed has nothing to decide this market with.
+    if (score?.completed) return "void";
+    return now - +new Date(bet.resolveAt) > NO_RESULT_REFUND_MS ? "void" : null;
   }
 
   let awaitingResult = false;
@@ -55,10 +61,15 @@ export function settleBet(bet: PlacedBet, ctx: SettleContext): SettledOutcome | 
       const won = res.winningSelectionIds.includes(l.selectionId);
       return { ...l, status: (won ? "won" : "lost") as LegStatus };
     }
-    return { ...l, status: gradeProvider(l) };
+    const status = gradeProvider(l);
+    if (!status) {
+      awaitingResult = true;
+      return l;
+    }
+    return { ...l, status };
   });
 
-  // Wait until every custom leg has a recorded outcome.
+  // Wait until every leg has an outcome.
   if (awaitingResult) return null;
 
   const anyLost = legs.some((l) => l.status === "lost");

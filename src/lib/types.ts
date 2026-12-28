@@ -64,6 +64,11 @@ export function isPlayerCategory(c: MarketCategory): boolean {
   return PLAYER_CATEGORIES.includes(c);
 }
 
+/** Demo fixtures have made-up results; every other match settles on its real score. */
+export function isDemoMatch(matchId: string): boolean {
+  return matchId.startsWith("mock_");
+}
+
 /** Map a market category to its high-level tab group. */
 export function groupForCategory(c: MarketCategory): MarketGroup {
   if (isPlayerCategory(c)) return "players";
@@ -172,6 +177,8 @@ export interface MatchScore {
   away: number;
   /** Whether the game has finished (only completed games can grade props). */
   completed: boolean;
+  /** Match totals from a real results feed. */
+  stats?: { corners: number; cards: number };
   /** Optional event-level stats for player/bookings grading. */
   events?: MatchEvents;
 }
