@@ -40,8 +40,11 @@ export function ScoresProvider({ children }: { children: React.ReactNode }) {
       }
     };
     void load();
+    // Results come in while the page is open.
+    const id = setInterval(load, 15 * 60 * 1000);
     return () => {
       cancelled = true;
+      clearInterval(id);
     };
   }, [tick]);
 

@@ -18,5 +18,7 @@ export default defineConfig({
     url: "http://127.0.0.1:3000",
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
+    // Demo matches, so the tests do not depend on this week's fixtures.
+    env: { ODDS_PROVIDER: "mock" },
   },
 });

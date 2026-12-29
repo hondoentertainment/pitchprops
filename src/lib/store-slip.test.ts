@@ -5,10 +5,10 @@ import type { BetLeg } from "@/lib/types";
 
 function sampleLeg(overrides: Partial<BetLeg> = {}): BetLeg {
   return {
-    matchId: "m1",
+    matchId: "mock_m1",
     matchLabel: "ARS v CHE",
     league: "EPL",
-    commenceTime: "2025-06-01T15:00:00Z",
+    commenceTime: "2099-06-01T15:00:00Z",
     marketId: "1x2",
     marketTitle: "Match Result",
     selectionId: "m1::1x2::home",
@@ -86,6 +86,13 @@ describe("slip interactions", () => {
     const res = useStore.getState().placeBet({ stake: STARTING_BALANCE + 1, confidence: 3 });
     expect(res.ok).toBe(false);
     expect(useStore.getState().bets).toHaveLength(0);
+  });
+
+  it("placeBet rejects a match that has kicked off", () => {
+    useStore.getState().addLeg(sampleLeg({ commenceTime: "2025-06-01T15:00:00Z" }));
+    const res = useStore.getState().placeBet({ stake: 50, confidence: 3 });
+    expect(res).toEqual({ ok: false, error: expect.stringContaining("already kicked off") });
+    expect(useStore.getState().balance).toBe(STARTING_BALANCE);
   });
 
   it("settleDueBets pushes a toast when a bet resolves", () => {

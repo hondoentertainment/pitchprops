@@ -20,12 +20,12 @@ function selectionId(leg: BetLeg): string {
 /**
  * Grade a provider (non-custom) leg from a final score when possible.
  * Returns `null` when the market can't be derived from the score alone
- * (player props, HT markets, cards/corners) — caller should simulate.
+ * (player props, HT markets) or the feed lacks the stats it needs.
  */
 export function gradeProviderLeg(
   leg: BetLeg,
   score: MatchScore,
-  teams: TeamNames
+  teams?: TeamNames
 ): LegStatus | null {
   if (!score.completed) return null;
 
@@ -89,12 +89,23 @@ export function gradeProviderLeg(
       marketId === "cards" ||
       marketId === "corners")
   ) {
-    if (marketId === "cards" || marketId === "corners") return null;
     let value = total;
-    if (marketId === "team_total_home") value = score.home;
+    if (marketId === "cards" || marketId === "corners") {
+      const stat = score.stats?.[marketId] ?? score.events?.[marketId];
+      if (stat === undefined) return null;
+      value = stat;
+    } else if (marketId === "team_total_home") value = score.home;
     else if (marketId === "team_total_away") value = score.away;
     if (ou.dir === "over") return value > ou.line ? "won" : value < ou.line ? "lost" : "void";
     return value < ou.line ? "won" : value > ou.line ? "lost" : "void";
+  }
+
+  // Two-way handicap: hcap_home_-1.5. A whole-number line can land exactly and refund.
+  const handicap = marketId === "handicap" && sel.match(/^hcap_(home|away)_(-?\d+(?:\.\d+)?)$/);
+  if (handicap) {
+    const lead = handicap[1] === "home" ? score.home - score.away : score.away - score.home;
+    const margin = lead + Number(handicap[2]);
+    return margin > 0 ? "won" : margin < 0 ? "lost" : "void";
   }
 
   // Correct score: cs_2_1
@@ -170,17 +181,10 @@ export function gradeProviderLeg(
       const val = marketId === "player_sot" ? sot : sot + (ev.scorers.filter((s) => nameMatch(s)).length > 0 ? 1 : 0);
       return val >= need ? "won" : "lost";
     }
-
-    if (marketId === "cards" || marketId === "corners") {
-      if (!ou) return null;
-      const value = marketId === "cards" ? ev.cards : ev.corners;
-      if (ou.dir === "over") return value > ou.line ? "won" : value < ou.line ? "lost" : "void";
-      return value < ou.line ? "won" : value > ou.line ? "lost" : "void";
-    }
   }
 
   // Fallback: try label-based match result grading for unknown market ids
-  if (marketId === "match" || leg.marketTitle.toLowerCase().includes("result")) {
+  if (teams && (marketId === "match" || leg.marketTitle.toLowerCase().includes("result"))) {
     const t = leg.selectionLabel.toLowerCase();
     if (/\bdraw\b/.test(t)) return outcome === "draw" ? "won" : "lost";
     if (t.includes(teams.home.name.toLowerCase()) || t.includes(teams.home.short.toLowerCase()) || /\bhome\b/.test(t)) {

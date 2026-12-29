@@ -60,9 +60,8 @@ interface StoreState {
 }
 
 function legResolveTime(legs: BetLeg[]): string {
-  // A bet resolves shortly after the latest kickoff among its legs.
+  // The earliest a bet can settle: two hours after the latest kick-off among its legs.
   const latest = legs.reduce((max, l) => Math.max(max, +new Date(l.commenceTime)), 0);
-  // simulate a ~2 hour match for demo settlement
   return new Date(latest + 2 * 60 * 60 * 1000).toISOString();
 }
 
@@ -176,6 +175,9 @@ export const useStore = create<StoreState>()(
         if (slip.length === 0) return { ok: false, error: "Your slip is empty." };
         if (stake <= 0) return { ok: false, error: "Enter a stake greater than 0." };
         if (stake > balance) return { ok: false, error: "Insufficient balance." };
+
+        const started = slip.find((l) => +new Date(l.commenceTime) <= Date.now());
+        if (started) return { ok: false, error: `${started.matchLabel} has already kicked off. Remove it to continue.` };
 
         const odds = combineOdds(slip.map((l) => l.price));
         const type = slip.length > 1 ? "parlay" : "single";

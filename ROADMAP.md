@@ -1,9 +1,17 @@
 # PitchProps — Product Roadmap
 
-**Last updated:** 2026-06-22
-**Current version:** v0.4.0 · Live at [pitchprops.vercel.app](https://pitchprops.vercel.app)
+**Last updated:** 2026-12-28
+**Current version:** v0.5.0 · Live at [pitchprops.vercel.app](https://pitchprops.vercel.app)
 
 ---
+
+## v0.5 — Real results
+
+| Feature | Evidence |
+|---------|----------|
+| Real fixtures, odds and results with no key | `src/lib/providers/footballdata.ts` |
+| Bets settle only on real results, or are refunded | `src/lib/settle.ts` |
+| Goal, corner and card prices from a model | `src/lib/poisson.ts` |
 
 ## v0.4 — Shipped
 
@@ -31,7 +39,7 @@ Core app, quality gate, toasts, mobile/a11y.
 |---------|--------|-------|
 | GitHub remote + CI on push | ✅ | https://github.com/hondoentertainment/pitchprops |
 | Vercel Git auto-deploy | ⬜ | Connect repo in Vercel → Settings → Git |
-| `ODDS_API_KEY` in Vercel env | ⬜ | User secret — add in dashboard, then redeploy |
+| `ODDS_API_KEY` in Vercel env | ⬜ | Optional. Adds fixtures further ahead |
 
 ## P2 — Later
 
@@ -49,6 +57,7 @@ Daily challenges, analytics.
 
 ## Changelog
 
+- **2026-12-28** — v0.5.0: Bets settle on real results. Real fixtures without a key. Matches that have kicked off can't be bet on.
 - **2026-06-22** — v0.4.0: Offline SW, share image cards, event-based player grading, theme toggle, score-graded E2E.
 - **2026-06-21** — v0.3.0: Score grading, share text, PWA, CI, production deploy.
 - **2026-06-20** — v0.1 baseline.

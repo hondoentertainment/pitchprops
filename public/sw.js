@@ -1,4 +1,4 @@
-const CACHE = "pitchprops-v1";
+const CACHE = "pitchprops-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

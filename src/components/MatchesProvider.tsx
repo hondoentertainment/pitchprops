@@ -7,6 +7,7 @@ import { useStore } from "@/lib/store";
 interface MatchesState {
   matches: Match[];
   source: "live" | "mock" | null;
+  credit?: { name: string; url: string };
   note?: string;
   loading: boolean;
   error: string | null;
@@ -18,6 +19,7 @@ const MatchesContext = createContext<MatchesState | null>(null);
 export function MatchesProvider({ children }: { children: React.ReactNode }) {
   const [matches, setMatches] = useState<Match[]>([]);
   const [source, setSource] = useState<"live" | "mock" | null>(null);
+  const [credit, setCredit] = useState<MatchesState["credit"]>();
   const [note, setNote] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +37,7 @@ export function MatchesProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         setMatches(data.matches ?? []);
         setSource(data.source ?? null);
+        setCredit(data.credit);
         setNote(data.note);
         setError(null);
       } catch (e) {
@@ -61,6 +64,7 @@ export function MatchesProvider({ children }: { children: React.ReactNode }) {
       value={{
         matches: mergedMatches,
         source,
+        credit,
         note,
         loading,
         error,

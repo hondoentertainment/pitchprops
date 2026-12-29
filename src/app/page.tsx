@@ -5,7 +5,7 @@ import { useMatches } from "@/components/MatchesProvider";
 import { MatchCard } from "@/components/MatchCard";
 
 export default function HomePage() {
-  const { matches, source, note, loading, error } = useMatches();
+  const { matches, source, credit, note, loading, error } = useMatches();
   const [league, setLeague] = useState<string>("all");
 
   const leagues = useMemo(() => {
@@ -25,14 +25,16 @@ export default function HomePage() {
         <div className="relative z-10 max-w-xl">
           <div className="mb-2 flex items-center gap-2">
             <span className="chip border-pitch-500/40 text-pitch-300">
-              {source === "live" ? "● Live odds" : "● Demo odds"}
+              {source === "live" ? "● Real matches" : "● Demo matches"}
             </span>
             <span className="chip">Play money</span>
           </div>
           <h1 className="text-2xl font-bold sm:text-3xl">Soccer Prop Markets</h1>
           <p className="mt-2 text-sm text-ink-300">
-            Build singles & parlays across goals, scorers, shots, cards and corners.
-            Every bet is tracked with ROI, streaks and achievements — no real money, all the thrill.
+            Build singles & parlays on results, goals, cards and corners.
+            {source === "mock"
+              ? " Demo matches have made-up results."
+              : " Bets settle on what really happens, usually within a few days of the match."}
           </p>
         </div>
         <div className="pointer-events-none absolute -right-10 -top-10 text-[180px] opacity-10">
@@ -42,7 +44,7 @@ export default function HomePage() {
 
       {note && (
         <div className="rounded-xl border border-accent-gold/30 bg-accent-gold/10 px-4 py-3 text-sm text-accent-gold">
-          {note} Add an <code className="rounded bg-ink-800 px-1">ODDS_API_KEY</code> to load live fixtures.
+          {note}
         </div>
       )}
 
@@ -77,6 +79,15 @@ export default function HomePage() {
             <MatchCard key={m.id} match={m} />
           ))}
         </div>
+      )}
+
+      {credit && (
+        <p className="text-center text-xs text-ink-400">
+          Fixtures, odds and results from{" "}
+          <a href={credit.url} className="underline hover:text-white" target="_blank" rel="noreferrer">
+            {credit.name}
+          </a>
+        </p>
       )}
 
       {!loading && !error && filtered.length === 0 && (
