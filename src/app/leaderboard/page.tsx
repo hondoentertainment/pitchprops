@@ -1,116 +1,70 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo } from "react";
 import { useStore } from "@/lib/store";
-import { computeStats } from "@/lib/stats";
 import { buildLeaderboard } from "@/lib/leaderboard";
-import { formatMoney } from "@/lib/format";
+import { ruleToQuery, seasonLabel } from "@/lib/lab";
+import { useHistory } from "@/lib/use-history";
+
+const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}`;
 
 export default function LeaderboardPage() {
   const hydrated = useStore((s) => s.hydrated);
   const bets = useStore((s) => s.bets);
-  const balance = useStore((s) => s.balance);
+  const { history, current, failed } = useHistory();
 
-  const stats = useMemo(() => computeStats(bets), [bets]);
-  const list = useMemo(
-    () =>
-      buildLeaderboard({
-        balance,
-        profit: stats.profit,
-        bets: stats.totalBets,
-        winRate: stats.winRate,
-        staked: stats.staked,
-      }),
-    [balance, stats]
-  );
+  const board = useMemo(() => {
+    if (!history || current === undefined) return null;
+    const source = current ?? history;
+    const year = Object.keys(source.seasons).sort().at(-1)!;
+    return { year, entries: buildLeaderboard(bets, year, source.seasons[year]) };
+  }, [history, current, bets]);
 
-  const you = list.find((e) => e.isUser);
-
-  if (!hydrated) {
-    return <div className="card h-64 animate-pulse bg-ink-800/50" />;
-  }
+  const yourRank = board ? board.entries.findIndex((e) => e.isUser) + 1 : 0;
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Leaderboard</h1>
-        <p className="text-sm text-ink-300">
-          Ranked by lifetime profit. The other bettors are computer players whose results are made up fresh each day.
+        <p className="max-w-2xl text-sm text-ink-300">
+          Can you beat a simple strategy? Each one bets the same stake on every match it likes, at real odds with real results
+          {board && ` from ${seasonLabel(board.year)}${current ? " so far" : ""}`}. Ranked by profit for every 100 PC staked.
         </p>
       </div>
 
-      {you && (
-        <div className="card flex items-center justify-between p-4">
-          <div className="flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-xl bg-pitch-500/20 text-2xl">
-              {you.avatar}
-            </span>
-            <div>
-              <div className="font-bold">Your rank</div>
-              <div className="text-sm text-ink-400">{you.bets} bets placed</div>
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-2xl font-bold tabular-nums text-pitch-300">#{you.rank}</div>
-            <div
-              className={`text-sm font-semibold tabular-nums ${
-                you.profit >= 0 ? "text-pitch-300" : "text-accent-loss"
-              }`}
-            >
-              {you.profit >= 0 ? "+" : ""}
-              {formatMoney(you.profit)} PC
-            </div>
-          </div>
-        </div>
-      )}
+      {failed && <p className="text-accent-loss" role="alert">The results couldn&apos;t be loaded. Reload the page to try again.</p>}
+      {!failed && (!hydrated || !board) && <div className="card h-64 animate-pulse" role="status" aria-label="Loading leaderboard" />}
 
-      <div className="card overflow-hidden">
-        <div className="grid grid-cols-[2.5rem_1fr_5rem_5rem_4rem] gap-2 border-b border-ink-700 px-4 py-2.5 text-[11px] uppercase tracking-wide text-ink-400 sm:grid-cols-[2.5rem_1fr_6rem_6rem_5rem]">
-          <span>#</span>
-          <span>Bettor</span>
-          <span className="text-right">Profit</span>
-          <span className="text-right">ROI</span>
-          <span className="text-right">Win%</span>
-        </div>
-        <ul>
-          {list.map((e) => (
-            <li
-              key={e.name}
-              className={`grid grid-cols-[2.5rem_1fr_5rem_5rem_4rem] items-center gap-2 px-4 py-3 text-sm sm:grid-cols-[2.5rem_1fr_6rem_6rem_5rem] ${
-                e.isUser ? "bg-pitch-500/10" : "hover:bg-ink-800/50"
-              }`}
-            >
-              <span className="font-bold tabular-nums text-ink-300">
-                {e.rank <= 3 ? ["🥇", "🥈", "🥉"][e.rank - 1] : e.rank}
-              </span>
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="text-lg">{e.avatar}</span>
-                <span className={`truncate font-semibold ${e.isUser ? "text-pitch-300" : ""}`}>
-                  {e.name}
+      {hydrated && board && (
+        <>
+          <p className="card p-4 text-sm">
+            {yourRank ? (
+              <>You&apos;re <strong>number {yourRank}</strong> of {board.entries.length}.</>
+            ) : (
+              <>You join the board when your first bet on a real match settles. <Link href="/" className="font-semibold text-pitch-300 underline">Find a match</Link></>
+            )}
+          </p>
+          <ol className="card divide-y divide-ink-700 overflow-hidden">
+            {board.entries.map((e, i) => (
+              <li key={e.name} className={`flex items-center gap-3 px-4 py-3 ${e.isUser ? "bg-pitch-500/10" : ""}`}>
+                <span className="w-6 shrink-0 font-bold tabular-nums text-ink-300">{i + 1}</span>
+                <span className="text-xl" aria-hidden>{e.avatar}</span>
+                <span className="min-w-0 flex-1">
+                  {e.rule ? (
+                    <Link href={`/lab?${ruleToQuery(e.rule)}`} className="font-semibold hover:text-pitch-300">{e.name}</Link>
+                  ) : (
+                    <span className="font-semibold text-pitch-300">{e.name}</span>
+                  )}
+                  <span className="block text-xs text-ink-300">{e.detail}. Won {Math.round(e.winRate * 100)}% of {e.bets.toLocaleString()}.</span>
                 </span>
-              </span>
-              <span
-                className={`text-right font-semibold tabular-nums ${
-                  e.profit >= 0 ? "text-pitch-300" : "text-accent-loss"
-                }`}
-              >
-                {e.profit >= 0 ? "+" : ""}
-                {formatMoney(e.profit)}
-              </span>
-              <span
-                className={`text-right tabular-nums ${
-                  e.roi >= 0 ? "text-ink-200" : "text-accent-loss"
-                }`}
-              >
-                {(e.roi * 100).toFixed(0)}%
-              </span>
-              <span className="text-right tabular-nums text-ink-300">
-                {(e.winRate * 100).toFixed(0)}%
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
+                <span className={`font-bold tabular-nums ${e.per100 >= 0 ? "text-pitch-300" : "text-accent-loss"}`}>{signed(e.per100)}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="text-sm text-ink-300">Got a better idea? <Link href="/lab" className="font-semibold text-pitch-300 underline">Test it in the strategy lab</Link></p>
+        </>
+      )}
     </div>
   );
 }

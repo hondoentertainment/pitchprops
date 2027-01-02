@@ -1,5 +1,5 @@
 import type { Match, MatchScore } from "@/lib/types";
-import { getFootballDataMatches, getFootballDataScores } from "./footballdata";
+import { getFootballDataMatches, getFootballDataScores, getFootballDataSeason } from "./footballdata";
 import { getMockMatches, getMockScores } from "./mock";
 import { getLiveMatches, getLiveScores } from "./theoddsapi";
 
@@ -71,4 +71,9 @@ export async function fetchScores(): Promise<ScoresResult> {
   ]);
   const scores = live.flat();
   return { scores: [...scores, ...demo], source: scores.length ? "live" : "mock" };
+}
+
+/** This season's results with odds, for the strategy lab. */
+export async function fetchSeason() {
+  return demoOnly() ? null : getFootballDataSeason();
 }
