@@ -4,6 +4,7 @@ import {
   fixtureToMatch,
   getFootballDataMatches,
   getFootballDataScores,
+  getFootballDataSeason,
   parseCsv,
   resultToScore,
   seasonCode,
@@ -128,5 +129,34 @@ describe("loading", () => {
     expect(await fetchMatches()).toMatchObject({ source: "mock", note: expect.stringContaining("can't be loaded") });
     serve({ "fixtures.csv": FIXTURES.split("\n")[0] });
     expect(await fetchMatches()).toMatchObject({ source: "mock", note: expect.stringContaining("Tuesdays and Fridays") });
+  });
+});
+
+describe("this season for the strategy lab", () => {
+  const SEASON = `Div,Date,Time,HomeTeam,AwayTeam,FTHG,FTAG,B365H,B365D,B365A,AvgH,AvgD,AvgA,MaxH,MaxD,MaxA,B365>2.5,B365<2.5,Max>2.5,Max<2.5
+E0,21/08/2026,20:00,Arsenal,Coventry,3,0,1.2,7,13,1.22,6.8,12,1.25,7.5,15,1.4,3,1.45,3.1
+E0,03/01/2027,15:00,Coventry,Arsenal,0,1,,,,9,5.5,1.3,9.5,5.6,1.33,1.6,2.3,1.6,2.35
+E0,04/01/2027,15:00,Hull,Leeds,0,1,,,,,,,,,,,,,
+`;
+
+  it("reads odds, best prices and results", async () => {
+    serve({ "2627/E0.csv": SEASON });
+    const season = await getFootballDataSeason(new Date("2027-01-10"));
+    expect(season).toEqual({
+      teams: ["Arsenal", "Coventry"],
+      seasons: {
+        "2026": {
+          E0: [
+            [51, 0, 1, 3, 0, 120, 700, 1300, 140, 300, 5, 50, 200, 5, 10],
+            [186, 1, 0, 0, 1, 900, 550, 130, 160, 230, 50, 10, 3, 0, 5],
+          ],
+        },
+      },
+    });
+  });
+
+  it("is empty when the site can't be reached", async () => {
+    serve({});
+    expect(await getFootballDataSeason(new Date("2027-01-10"))).toBeNull();
   });
 });

@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/", label: "Matches" },
   { href: "/props", label: "My Props" },
   { href: "/bets", label: "My Bets" },
+  { href: "/lab", label: "Lab" },
   { href: "/leaderboard", label: "Leaderboard" },
 ];
 
@@ -22,7 +23,7 @@ export function NavBar() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-ink-700 bg-ink-900/80 backdrop-blur-lg">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-4">
+      <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center gap-x-2 px-4 py-2 sm:flex-nowrap sm:gap-4 sm:py-0">
         <Link
           href="/"
           className="flex shrink-0 items-center gap-2 font-bold tracking-tight"
@@ -37,7 +38,7 @@ export function NavBar() {
         </Link>
 
         <nav
-          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-sm [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="order-last flex min-w-0 basis-full items-center gap-0.5 overflow-x-auto sm:order-none sm:flex-1 sm:basis-auto sm:gap-1 text-sm [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-label="Main navigation"
         >
           {LINKS.map((l) => {
@@ -47,7 +48,7 @@ export function NavBar() {
                 key={l.href}
                 href={l.href}
                 aria-current={active ? "page" : undefined}
-                className={`min-h-11 shrink-0 rounded-lg px-3 py-2 font-medium transition-colors ${
+                className={`min-h-11 flex shrink-0 items-center rounded-lg px-2 py-2 sm:px-3 font-medium transition-colors ${
                   active ? "bg-ink-750 text-white" : "text-ink-300 hover:text-white"
                 }`}
               >

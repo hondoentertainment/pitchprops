@@ -1,9 +1,16 @@
 # PitchProps — Product Roadmap
 
-**Last updated:** 2026-12-28
-**Current version:** v0.5.0 · Live at [pitchprops.vercel.app](https://pitchprops.vercel.app)
+**Last updated:** 2027-01-02
+**Current version:** v0.6.0 · Live at [pitchprops.vercel.app](https://pitchprops.vercel.app)
 
 ---
+
+## v0.6 — Strategy lab
+
+| Feature | Evidence |
+|---------|----------|
+| Test a betting rule on six real seasons, with the newest held back | `src/app/lab/page.tsx`, `src/lib/lab.ts` |
+| Leaderboard of real strategies instead of made-up players | `src/lib/leaderboard.ts` |
 
 ## v0.5 — Real results
 
@@ -57,6 +64,7 @@ Daily challenges, analytics.
 
 ## Changelog
 
+- **2027-01-02** — v0.6.0: Strategy lab on 26,182 real matches. The leaderboard now ranks real strategies.
 - **2026-12-28** — v0.5.0: Bets settle on real results. Real fixtures without a key. Matches that have kicked off can't be bet on.
 - **2026-06-22** — v0.4.0: Offline SW, share image cards, event-based player grading, theme toggle, score-graded E2E.
 - **2026-06-21** — v0.3.0: Score grading, share text, PWA, CI, production deploy.

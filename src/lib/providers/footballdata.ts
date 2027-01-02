@@ -1,5 +1,6 @@
 import type { Market, MarketCategory, Match, MatchScore, Selection } from "@/lib/types";
 import { groupForCategory } from "@/lib/types";
+import { LEAGUES as DIVISIONS, type History } from "@/lib/lab";
 import { fitGoalModel, housePrice, overProbability, removeMargin } from "@/lib/poisson";
 
 // Real fixtures, odds and results from https://www.football-data.co.uk. No key needed.
@@ -9,21 +10,6 @@ import { fitGoalModel, housePrice, overProbability, removeMargin } from "@/lib/p
 // and cards, and are refreshed within a day or two of each round.
 
 const DEFAULT_BASE = "https://www.football-data.co.uk";
-
-/** Divisions where each pair of teams meets once at each ground, so a pairing is a unique id. */
-const DIVISIONS: Record<string, string> = {
-  E0: "Premier League",
-  E1: "Championship",
-  E2: "League One",
-  E3: "League Two",
-  SP1: "La Liga",
-  I1: "Serie A",
-  D1: "Bundesliga",
-  F1: "Ligue 1",
-  N1: "Eredivisie",
-  B1: "Belgian Pro League",
-  P1: "Primeira Liga",
-};
 
 type Row = Record<string, string>;
 
@@ -287,4 +273,51 @@ export async function getFootballDataScores(now = new Date()): Promise<MatchScor
     Object.keys(DIVISIONS).map((div) => fetchCsv(`mmz4281/${seasonCode(now)}/${div}.csv`))
   );
   return files.flatMap((rows) => (rows ?? []).map(resultToScore).filter((s) => s !== null));
+}
+
+/** A result in the strategy lab's format (see `Row` in `@/lib/lab`), or null without full odds. */
+export function resultToRow(row: Row, team: (name: string) => number): number[] | null {
+  const iso = ukTimeToIso(row.Date, row.Time);
+  const goals = [num(row.FTHG), num(row.FTAG)];
+  const price = (...names: string[]) => names.map((n) => odds(row[n])).find((o) => o !== null) ?? null;
+  const book = [
+    price("B365H", "AvgH"),
+    price("B365D", "AvgD"),
+    price("B365A", "AvgA"),
+    price("B365>2.5", "Avg>2.5"),
+    price("B365<2.5", "Avg<2.5"),
+  ];
+  if (!iso || goals.includes(null) || book.includes(null)) return null;
+  const cents = book.map((o) => Math.round(o! * 100));
+  const best = ["MaxH", "MaxD", "MaxA", "Max>2.5", "Max<2.5"].map((n) => Math.round((price(n) ?? 0) * 100));
+  const kickOff = new Date(iso);
+  const start = Date.UTC(kickOff.getUTCFullYear() - (kickOff.getUTCMonth() < 6 ? 1 : 0), 6, 1);
+  return [
+    Math.floor((+kickOff - start) / 86_400_000),
+    team(row.HomeTeam),
+    team(row.AwayTeam),
+    ...(goals as number[]),
+    ...cents,
+    ...cents.map((c, i) => Math.max(0, best[i] - c)),
+  ];
+}
+
+/** This season so far, for the strategy lab. Null when no results can be loaded. */
+export async function getFootballDataSeason(now = new Date()): Promise<History | null> {
+  const teams: string[] = [];
+  const numbers = new Map<string, number>();
+  const team = (name: string) => {
+    if (!numbers.has(name)) numbers.set(name, teams.push(name) - 1);
+    return numbers.get(name)!;
+  };
+  const code = seasonCode(now);
+  const divisions = await Promise.all(
+    Object.keys(DIVISIONS).map(async (div) => [div, await fetchCsv(`mmz4281/${code}/${div}.csv`)] as const)
+  );
+  const season = Object.fromEntries(
+    divisions
+      .map(([div, rows]) => [div, (rows ?? []).map((r) => resultToRow(r, team)).filter((r) => r !== null)] as const)
+      .filter(([, rows]) => rows.length)
+  );
+  return teams.length ? { teams, seasons: { [`20${code.slice(0, 2)}`]: season } } : null;
 }
